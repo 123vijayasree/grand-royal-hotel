@@ -1,0 +1,77 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: 'Poppins', system-ui, sans-serif;
+    scroll-behavior: smooth;
+    background-color: #fbf9f4;
+    color: #1a2420;
+  }
+
+  body {
+    overflow-x: hidden;
+  }
+}
+
+@layer components {
+  .gold-divider {
+    @apply h-px w-16 bg-royal-gold;
+  }
+
+  .gold-divider-center {
+    @apply mx-auto h-px w-16 bg-royal-gold;
+  }
+
+  .eyebrow {
+    @apply text-[11px] font-medium uppercase tracking-[0.28em] text-royal-gold;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 bg-royal-green text-white border border-royal-green px-7 py-3.5 text-xs font-medium uppercase tracking-[0.2em] transition-all duration-300 hover:bg-royal-emerald hover:border-royal-gold hover:text-royal-goldLight disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-gold {
+    @apply inline-flex items-center justify-center gap-2 bg-royal-gold text-royal-green border border-royal-gold px-7 py-3.5 text-xs font-semibold uppercase tracking-[0.2em] transition-all duration-300 hover:bg-royal-goldLight hover:border-royal-goldLight shadow-gold disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-outline-gold {
+    @apply inline-flex items-center justify-center gap-2 bg-transparent text-royal-gold border border-royal-gold px-7 py-3.5 text-xs font-medium uppercase tracking-[0.2em] transition-all duration-300 hover:bg-royal-gold hover:text-royal-green disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-outline-dark {
+    @apply inline-flex items-center justify-center gap-2 bg-transparent text-royal-green border border-royal-green/30 px-6 py-3 text-xs font-medium uppercase tracking-[0.18em] transition-all duration-300 hover:border-royal-green hover:bg-royal-green hover:text-white disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .input-luxury {
+    @apply w-full bg-white border border-royal-sand px-4 py-3 text-sm text-royal-ink placeholder:text-royal-muted/60 focus:outline-none focus:border-royal-gold focus:ring-1 focus:ring-royal-gold/40 transition-colors;
+  }
+
+  .label-luxury {
+    @apply block text-[11px] font-medium uppercase tracking-[0.2em] text-royal-green/80 mb-2;
+  }
+
+  .card-luxury {
+    @apply bg-white border border-royal-sand/80 shadow-card;
+  }
+
+  .card-glass {
+    @apply bg-white/85 backdrop-blur-md border border-royal-gold/30 shadow-[0_10px_34px_-14px_rgba(16,40,32,0.14)] transition-all duration-300 hover:border-royal-gold/60 hover:shadow-[0_16px_40px_-16px_rgba(16,40,32,0.2)];
+  }
+}
+
+/* Subtle luxury scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #f4efe4;
+}
+::-webkit-scrollbar-thumb {
+  background: #c5a46d;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #a8864d;
+}

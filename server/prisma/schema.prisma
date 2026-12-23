@@ -1,0 +1,254 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id               Int       @id @default(autoincrement())
+  customerId       String    @unique
+  name             String
+  email            String    @unique
+  phone            String?
+  passwordHash     String
+  role             String    @default("CUSTOMER") // CUSTOMER | RECEPTIONIST | ADMIN
+  idProofType      String?
+  idProofNumber    String?
+  address          String?
+  resetTokenHash   String?
+  resetTokenExpiry DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  bookings         Booking[]
+  verifiedBookings Booking[]      @relation("VerifiedByStaff")
+  cancellations    Cancellation[]
+  feedbacks        Feedback[]
+}
+
+model Room {
+  id            Int      @id @default(autoincrement())
+  roomNumber    String   @unique
+  name          String
+  category      String   // DELUXE | PREMIUM | LUXURY_SUITE
+  tagline       String?
+  description   String
+  pricePerNight Float
+  capacity      Int
+  sizeSqFt      Int
+  bedType       String
+  viewType      String
+  floor         Int
+  amenities     String   // JSON string array
+  images        String   // JSON string array
+  panoramaUrl   String?  // For Phase 3 Pannellum 360° tour
+  status        String   @default("AVAILABLE") // AVAILABLE | BOOKED | OCCUPIED | CLEANING | MAINTENANCE
+  isFeatured    Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  bookings      Booking[]
+  smartLocks    SmartLock[]
+  accessLogs    LockAccessLog[]
+  notifications Notification[]
+}
+
+model Booking {
+  id              Int       @id @default(autoincrement())
+  bookingCode     String    @unique
+  userId          Int
+  roomId          Int
+  checkInDate     DateTime
+  checkOutDate    DateTime
+  guests          Int
+  nights          Int
+  pricePerNight   Float
+  subtotal        Float
+  taxes           Float
+  totalAmount     Float
+  specialRequests String?
+  idVerified      Boolean   @default(false)
+  verifiedById    Int?
+  verifiedAt      DateTime?
+  status          String    @default("PENDING_PAYMENT") // PENDING_PAYMENT | CONFIRMED | CHECKED_IN | CHECKED_OUT | CANCELLED
+  checkedInAt     DateTime?
+  checkedOutAt    DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user          User            @relation(fields: [userId], references: [id])
+  room          Room            @relation(fields: [roomId], references: [id])
+  verifiedBy    User?           @relation("VerifiedByStaff", fields: [verifiedById], references: [id])
+  payment       Payment?
+  cancellation  Cancellation?
+  smartLock     SmartLock?
+  accessLogs    LockAccessLog[]
+  feedbacks     Feedback[]
+  notifications Notification[]
+
+  @@index([roomId, checkInDate, checkOutDate])
+  @@index([userId])
+  @@index([status])
+}
+
+model Payment {
+  id             Int       @id @default(autoincrement())
+  bookingId      Int       @unique
+  transactionRef String    @unique
+  method         String    // CARD | UPI | NET_BANKING | FRONT_DESK
+  amount         Float
+  status         String    @default("PAID") // PAID | PENDING | REFUNDED
+  cardLast4      String?
+  paidAt         DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+}
+
+model Cancellation {
+  id            Int       @id @default(autoincrement())
+  bookingId     Int       @unique
+  requestedById Int
+  reason        String
+  refundPercent Int       @default(0)
+  refundAmount  Float     @default(0)
+  status        String    @default("APPROVED") // REQUESTED | APPROVED | REFUNDED
+  adminNote     String?
+  processedAt   DateTime?
+  createdAt     DateTime  @default(now())
+
+  booking     Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  requestedBy User    @relation(fields: [requestedById], references: [id])
+}
+
+model SmartLock {
+  id                Int       @id @default(autoincrement())
+  bookingId         Int       @unique
+  roomId            Int
+  pinHash           String    // bcrypt hash ONLY - plaintext PIN is never stored or displayed
+  pinDeliveryStatus String    @default("PENDING") // PENDING | SENT | FAILED
+  pinDeliveryNote   String?
+  pinSentAt         DateTime?
+  status            String    @default("INACTIVE") // INACTIVE | ACTIVE | EXPIRED | LOCKED_OUT | REVOKED
+  doorState         String    @default("LOCKED") // LOCKED | UNLOCKED
+  failedAttempts    Int       @default(0)
+  lastUnlockedAt    DateTime?
+  lockedOutAt       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  booking    Booking         @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  room       Room            @relation(fields: [roomId], references: [id])
+  accessLogs LockAccessLog[]
+}
+
+model LockAccessLog {
+  id          Int      @id @default(autoincrement())
+  smartLockId Int?
+  bookingId   Int?
+  roomId      Int?
+  eventType   String   // PIN_GENERATED | PIN_EMAILED | PIN_ACTIVATED | PIN_EXPIRED | PIN_REVOKED | ACCESS_GRANTED | ACCESS_DENIED_WRONG_PIN | ACCESS_DENIED_INACTIVE | ACCESS_DENIED_EXPIRED | ACCESS_DENIED_LOCKED_OUT | LOCKED_OUT | DOOR_LOCKED | ADMIN_RESET | ADMIN_UNLOCK
+  actorRole   String?
+  actorEmail  String?
+  details     String?
+  createdAt   DateTime @default(now())
+
+  smartLock SmartLock? @relation(fields: [smartLockId], references: [id], onDelete: SetNull)
+  booking   Booking?   @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  room      Room?      @relation(fields: [roomId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([bookingId])
+}
+
+model Feedback {
+  id         Int      @id @default(autoincrement())
+  userId     Int
+  bookingId  Int?
+  rating     Int
+  title      String
+  comment    String
+  isFeatured Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  user    User     @relation(fields: [userId], references: [id])
+  booking Booking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+}
+
+model Notification {
+  id            Int       @id @default(autoincrement())
+  recipientRole String    @default("ADMIN") // ADMIN | RECEPTIONIST | ALL_STAFF
+  type          String    // EMERGENCY_LOCKOUT | SOS_ALERT | NEW_BOOKING | CANCELLATION | CONTACT_INQUIRY | CHECK_IN | ROOM_SERVICE
+  severity      String    @default("INFO") // INFO | WARNING | CRITICAL
+  title         String
+  message       String
+  bookingId     Int?
+  roomId        Int?
+  isRead        Boolean   @default(false)
+  resolvedAt    DateTime?
+  createdAt     DateTime  @default(now())
+
+  booking Booking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  room    Room?    @relation(fields: [roomId], references: [id], onDelete: SetNull)
+
+  @@index([isRead, createdAt])
+}
+
+model ContactInquiry {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String
+  phone     String?
+  subject   String
+  message   String
+  status    String   @default("NEW") // NEW | IN_PROGRESS | RESOLVED
+  staffNote String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Phase 3: In-Room Dining & Room Service Ordering
+model MenuItem {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique
+  category    String   // BREAKFAST | MAIN_COURSE | DESSERT | BEVERAGE
+  description String
+  price       Float
+  isVeg       Boolean  @default(false)
+  image       String?
+  available   Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  orderItems RoomServiceOrderItem[]
+}
+
+model RoomServiceOrder {
+  id          Int      @id @default(autoincrement())
+  orderCode   String   @unique
+  bookingId   Int
+  userId      Int
+  roomId      Int
+  status      String   @default("RECEIVED") // RECEIVED | PREPARING | ON_THE_WAY | DELIVERED | CANCELLED
+  totalAmount Float
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  items RoomServiceOrderItem[]
+}
+
+model RoomServiceOrderItem {
+  id         Int    @id @default(autoincrement())
+  orderId    Int
+  menuItemId Int
+  name       String
+  price      Float
+  quantity   Int
+
+  order    RoomServiceOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItem MenuItem         @relation(fields: [menuItemId], references: [id])
+}
