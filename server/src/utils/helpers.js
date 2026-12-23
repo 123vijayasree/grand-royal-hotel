@@ -104,7 +104,7 @@ export function serializeBooking(booking) {
   };
 }
 
-export const ACTIVE_BOOKING_STATUSES = ['PENDING_PAYMENT', 'CONFIRMED', 'CHECKED_IN'];
+export const ACTIVE_BOOKING_STATUSES = ['CONFIRMED', 'CHECKED_IN'];
 
 export const CATEGORY_LABELS = {
   DELUXE: 'Deluxe Room',

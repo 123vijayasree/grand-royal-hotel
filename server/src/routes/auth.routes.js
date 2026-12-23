@@ -56,7 +56,7 @@ router.post('/register', validateBody(registerSchema), async (req, res, next) =>
 
     const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } });
     if (existing) {
-      return res.status(409).json({ error: 'An account with this email already exists.' });
+      return res.status(409).json({ error: 'This email is already registered, please log in' });
     }
 
     const passwordHash = await bcrypt.hash(password, 10);

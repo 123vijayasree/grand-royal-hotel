@@ -14,6 +14,7 @@ import receptionistRoutes from './routes/receptionist.routes.js';
 import diningRoutes from './routes/dining.routes.js';
 import invoicesRoutes from './routes/invoices.routes.js';
 import alertsRoutes from './routes/alerts.routes.js';
+import prisma from './config/db.js';
 
 const app = express();
 
@@ -70,10 +71,58 @@ app.use('/api', (_req, res) => {
 
 app.use(errorHandler);
 
+// Automatic job: mark CONFIRMED bookings as NO_SHOW 24h after check-in date,
+// expire their Smart Digital Lock PIN, and recalculate room status.
+async function processNoShows() {
+  try {
+    const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const overdue = await prisma.booking.findMany({
+      where: {
+        status: 'CONFIRMED',
+        checkInDate: { lt: cutoff },
+      },
+      select: { id: true, roomId: true, bookingCode: true },
+    });
+    if (overdue.length === 0) return;
+
+    const affectedRoomIds = [...new Set(overdue.map((b) => b.roomId))];
+    for (const b of overdue) {
+      await prisma.$transaction([
+        prisma.booking.update({ where: { id: b.id }, data: { status: 'NO_SHOW' } }),
+        prisma.smartLock.updateMany({
+          where: { bookingId: b.id },
+          data: { status: 'EXPIRED', doorState: 'LOCKED' },
+        }),
+      ]);
+      console.log(`[NoShowJob] Marked ${b.bookingCode} as NO_SHOW and expired its PIN.`);
+    }
+
+    for (const roomId of affectedRoomIds) {
+      const room = await prisma.room.findUnique({ where: { id: roomId }, select: { status: true } });
+      if (!room || room.status === 'MAINTENANCE') continue;
+      const active = await prisma.booking.findMany({
+        where: { roomId, status: { in: ['CONFIRMED', 'CHECKED_IN'] } },
+        select: { status: true },
+      });
+      const nextStatus = active.some((a) => a.status === 'CHECKED_IN')
+        ? 'OCCUPIED'
+        : active.length > 0
+        ? 'BOOKED'
+        : 'AVAILABLE';
+      await prisma.room.update({ where: { id: roomId }, data: { status: nextStatus } });
+    }
+  } catch (err) {
+    console.error('[NoShowJob] Error:', err.message);
+  }
+}
+
 app.listen(env.PORT, () => {
   console.log(`\n✦ Grand Royal API listening on port ${env.PORT} (${env.NODE_ENV})`);
   console.log(`✦ Allowed FRONTEND_URL: ${env.FRONTEND_URL}`);
   console.log(
     `✦ Brevo Email API: ${isBrevoConfigured() ? `Active (${env.BREVO_SENDER_EMAIL})` : 'NOT CONFIGURED (emails will be marked FAILED)'}\n`
   );
+  // Run once on startup and then every hour
+  setTimeout(processNoShows, 5000);
+  setInterval(processNoShows, 60 * 60 * 1000);
 });

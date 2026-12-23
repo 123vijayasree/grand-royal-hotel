@@ -333,6 +333,149 @@ router.get('/bookings/:id/access-logs', async (req, res, next) => {
   }
 });
 
+// Helper: recalculate room status strictly from active CONFIRMED / CHECKED_IN bookings
+async function recalculateRoomStatuses(roomIds = null) {
+  const rooms = await prisma.room.findMany({
+    where: roomIds ? { id: { in: roomIds } } : undefined,
+    select: { id: true, status: true },
+  });
+
+  let updated = 0;
+  for (const r of rooms) {
+    if (r.status === 'MAINTENANCE') continue;
+    const active = await prisma.booking.findMany({
+      where: { roomId: r.id, status: { in: ['CONFIRMED', 'CHECKED_IN'] } },
+      select: { status: true },
+    });
+    const nextStatus = active.some((b) => b.status === 'CHECKED_IN')
+      ? 'OCCUPIED'
+      : active.length > 0
+      ? 'BOOKED'
+      : 'AVAILABLE';
+    if (nextStatus !== r.status) {
+      await prisma.room.update({ where: { id: r.id }, data: { status: nextStatus } });
+      updated += 1;
+    }
+  }
+  return updated;
+}
+
+// Helper: delete a list of booking IDs along with lock logs & related records, then free rooms
+async function deleteBookingsByIds(ids) {
+  const validIds = ids.map(Number).filter(Number.isInteger);
+  if (validIds.length === 0) return 0;
+
+  const targetBookings = await prisma.booking.findMany({
+    where: { id: { in: validIds } },
+    select: { id: true, roomId: true },
+  });
+  const roomIds = [...new Set(targetBookings.map((b) => b.roomId))];
+
+  await prisma.$transaction([
+    prisma.lockAccessLog.deleteMany({ where: { bookingId: { in: validIds } } }),
+    prisma.notification.deleteMany({ where: { bookingId: { in: validIds } } }),
+    prisma.feedback.deleteMany({ where: { bookingId: { in: validIds } } }),
+    prisma.booking.deleteMany({ where: { id: { in: validIds } } }),
+  ]);
+
+  await recalculateRoomStatuses(roomIds);
+  return targetBookings.length;
+}
+
+// POST /api/admin/rooms/reset-statuses
+router.post('/rooms/reset-statuses', async (_req, res, next) => {
+  try {
+    const updated = await recalculateRoomStatuses();
+    res.json({ message: `Room statuses recalculated successfully (${updated} updated).` });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// DELETE /api/admin/bookings/:id
+router.delete('/bookings/:id', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    const count = await deleteBookingsByIds([id]);
+    if (count === 0) return res.status(404).json({ error: 'Booking not found.' });
+    res.json({ message: 'Booking and its lock logs deleted successfully. Room availability updated.' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/admin/bookings/bulk-delete
+router.post('/bookings/bulk-delete', async (req, res, next) => {
+  try {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    if (ids.length === 0) return res.status(400).json({ error: 'Select at least one booking to delete.' });
+    const count = await deleteBookingsByIds(ids);
+    res.json({ message: `${count} booking(s) deleted successfully. Room statuses updated.` });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/admin/bookings/delete-test
+router.post('/bookings/delete-test', async (_req, res, next) => {
+  try {
+    const testBookings = await prisma.booking.findMany({
+      where: {
+        OR: [
+          { payment: { transactionRef: { startsWith: 'GR-TXN-SEED' } } },
+          { user: { email: { endsWith: '@example.com' } } },
+          { status: { in: ['PENDING_PAYMENT', 'CANCELLED', 'NO_SHOW'] } },
+        ],
+      },
+      select: { id: true },
+    });
+    if (testBookings.length === 0) {
+      return res.json({ message: 'No test bookings found to remove.' });
+    }
+    const count = await deleteBookingsByIds(testBookings.map((b) => b.id));
+    res.json({ message: `Deleted ${count} test booking(s) and recalculated room statuses.` });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// DELETE /api/admin/customers/:id
+router.delete('/customers/:id', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    const customer = await prisma.user.findUnique({
+      where: { id },
+      include: { bookings: { select: { id: true, status: true } } },
+    });
+    if (!customer || customer.role !== 'CUSTOMER') {
+      return res.status(404).json({ error: 'Customer not found.' });
+    }
+
+    const activeCount = customer.bookings.filter((b) =>
+      ['CONFIRMED', 'CHECKED_IN'].includes(b.status)
+    ).length;
+    if (activeCount > 0) {
+      return res.status(400).json({
+        error: `This customer has ${activeCount} active booking(s). Please cancel them before deleting the customer.`,
+      });
+    }
+
+    const bkIds = customer.bookings.map((b) => b.id);
+    if (bkIds.length > 0) {
+      await deleteBookingsByIds(bkIds);
+    }
+    await prisma.$transaction([
+      prisma.feedback.deleteMany({ where: { userId: id } }),
+      prisma.cancellation.deleteMany({ where: { requestedById: id } }),
+      prisma.user.delete({ where: { id } }),
+    ]);
+
+    res.json({ message: `Customer ${customer.name} deleted successfully.` });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/bookings/:id/check-in', async (req, res, next) => {
   try {
     const id = Number(req.params.id);
@@ -390,11 +533,8 @@ router.post('/bookings/:id/check-out', async (req, res, next) => {
         where: { id },
         data: { status: 'CHECKED_OUT', checkedOutAt: new Date() },
       }),
-      prisma.room.update({
-        where: { id: booking.roomId },
-        data: { status: 'AVAILABLE' },
-      }),
     ]);
+    await recalculateRoomStatuses([booking.roomId]);
 
     const smartLock = await expireSmartLockForCheckOut({ bookingId: id, actor: req.user });
 
@@ -418,7 +558,6 @@ router.post('/bookings/:id/cancel', async (req, res, next) => {
 
     await prisma.$transaction([
       prisma.booking.update({ where: { id }, data: { status: 'CANCELLED' } }),
-      prisma.room.update({ where: { id: booking.roomId }, data: { status: 'AVAILABLE' } }),
       prisma.cancellation.upsert({
         where: { bookingId: id },
         update: { status: 'APPROVED', processedAt: new Date() },
@@ -433,6 +572,7 @@ router.post('/bookings/:id/cancel', async (req, res, next) => {
         },
       }),
     ]);
+    await recalculateRoomStatuses([booking.roomId]);
 
     await revokeSmartLockForCancellation({ bookingId: id, actor: req.user });
     res.json({ message: 'Booking cancelled and Smart Lock PIN revoked.' });

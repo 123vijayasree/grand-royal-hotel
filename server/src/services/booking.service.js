@@ -97,6 +97,25 @@ export async function createBookingAtomic({ user, roomId, checkIn, checkOut, gue
       );
     }
 
+    // Prevent the same customer from holding two overlapping active bookings for the same dates
+    const userOverlap = await tx.booking.findFirst({
+      where: {
+        userId: user.id,
+        status: { in: ACTIVE_BOOKING_STATUSES },
+        AND: [
+          { checkInDate: { lt: checkOutDate } },
+          { checkOutDate: { gt: checkInDate } },
+        ],
+      },
+      select: { bookingCode: true },
+    });
+    if (userOverlap) {
+      throw new AppError(
+        `You already have an overlapping reservation (${userOverlap.bookingCode}) for these dates. Please choose different dates or cancel it first.`,
+        409
+      );
+    }
+
     const pricing = calculatePricing(room.pricePerNight, nights);
     const totalCount = await tx.booking.count();
     const bookingCode = formatBookingCode(totalCount + 1 + Math.floor(Math.random() * 0));

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Search } from 'lucide-react';
+import { Search, Trash2 } from 'lucide-react';
 import api, { getApiError } from '../../api/client.js';
 import { useToast } from '../../context/ToastContext.jsx';
 import LoadingSpinner from '../../components/LoadingSpinner.jsx';
@@ -31,6 +31,17 @@ export default function AdminCustomers() {
   const handleSearch = (e) => {
     e.preventDefault();
     load(q);
+  };
+
+  const handleDeleteCustomer = async (c) => {
+    if (!window.confirm(`Delete customer ${c.name} (${c.customerId})?`)) return;
+    try {
+      const { data } = await api.delete(`/admin/customers/${c.id}`);
+      toast.success(data.message);
+      await load(q);
+    } catch (err) {
+      toast.error(getApiError(err));
+    }
   };
 
   return (
@@ -71,6 +82,7 @@ export default function AdminCustomers() {
                 <th className="px-5 py-3.5">Bookings</th>
                 <th className="px-5 py-3.5">Total Spent</th>
                 <th className="px-5 py-3.5">Joined</th>
+                <th className="px-5 py-3.5 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-royal-sand/70">
@@ -90,6 +102,15 @@ export default function AdminCustomers() {
                     {formatCurrency(c.totalSpent)}
                   </td>
                   <td className="px-5 py-3.5 text-royal-muted">{formatDate(c.createdAt)}</td>
+                  <td className="px-5 py-3.5 text-right">
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteCustomer(c)}
+                      className="inline-flex items-center gap-1 border border-rose-200 text-rose-700 hover:bg-rose-50 px-2.5 py-1.5 text-[10px] uppercase tracking-wider"
+                    >
+                      <Trash2 className="w-3 h-3" /> Delete
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
