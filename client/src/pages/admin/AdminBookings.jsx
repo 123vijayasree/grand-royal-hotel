@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { LogIn, LogOut, RefreshCw, Trash2, XCircle } from 'lucide-react';
+import { LogIn, LogOut, Mail, RefreshCw, Trash2, XCircle } from 'lucide-react';
 import api, { getApiError } from '../../api/client.js';
 import { useToast } from '../../context/ToastContext.jsx';
 import LoadingSpinner from '../../components/LoadingSpinner.jsx';
@@ -200,7 +200,22 @@ export default function AdminBookings() {
                   <td className="px-4 py-3.5 font-medium">{formatCurrency(b.totalAmount)}</td>
                   <td className="px-4 py-3.5">
                     {b.smartLock ? (
-                      <StatusBadge status={b.smartLock.status} />
+                      <div className="space-y-1">
+                        <StatusBadge status={b.smartLock.status} />
+                        <div className="text-[10px]">
+                          PIN Email:{' '}
+                          <span
+                            className={
+                              b.smartLock.pinDeliveryStatus === 'SENT'
+                                ? 'text-emerald-700 font-semibold'
+                                : 'text-red-700 font-semibold'
+                            }
+                            title={b.smartLock.pinDeliveryNote || ''}
+                          >
+                            {b.smartLock.pinDeliveryStatus}
+                          </span>
+                        </div>
+                      </div>
                     ) : (
                       <span className="text-royal-muted">—</span>
                     )}
@@ -240,6 +255,16 @@ export default function AdminBookings() {
                         <XCircle className="w-3 h-3" /> Cancel
                       </button>
                     )}
+                    {b.smartLock?.pinDeliveryStatus === 'FAILED' &&
+                      ['CONFIRMED', 'CHECKED_IN'].includes(b.status) && (
+                        <button
+                          type="button"
+                          onClick={() => act(`/admin/bookings/${b.id}/resend-pin`, 'Resend PIN email')}
+                          className="inline-flex items-center gap-1 bg-amber-600 hover:bg-amber-700 text-white px-2.5 py-1.5 text-[10px] uppercase tracking-wider font-medium"
+                        >
+                          <Mail className="w-3 h-3" /> Resend PIN
+                        </button>
+                      )}
                     <button
                       type="button"
                       onClick={() => handleDelete(b)}

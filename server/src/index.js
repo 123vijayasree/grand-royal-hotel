@@ -1,7 +1,9 @@
+import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import morgan from 'morgan';
-import { env, isBrevoConfigured } from './config/env.js';
+import { env, isBrevoConfigured, isSmtpConfigured } from './config/env.js';
+import { verifyEmailTransport } from './config/mailer.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import authRoutes from './routes/auth.routes.js';
 import roomsRoutes from './routes/rooms.routes.js';
@@ -45,8 +47,8 @@ if (env.NODE_ENV !== 'test') {
 const healthPayload = () => ({
   status: 'ok',
   brand: 'Grand Royal Hotel & Resort',
-  emailProvider: 'brevo-http-api',
-  emailConfigured: isBrevoConfigured(),
+  emailProvider: isSmtpConfigured() ? 'smtp' : isBrevoConfigured() ? 'brevo-http-api' : 'unconfigured',
+  emailConfigured: isSmtpConfigured() || isBrevoConfigured(),
   timestamp: new Date().toISOString(),
 });
 
@@ -119,9 +121,7 @@ async function processNoShows() {
 app.listen(env.PORT, () => {
   console.log(`\n✦ Grand Royal API listening on port ${env.PORT} (${env.NODE_ENV})`);
   console.log(`✦ Allowed FRONTEND_URL: ${env.FRONTEND_URL}`);
-  console.log(
-    `✦ Brevo Email API: ${isBrevoConfigured() ? `Active (${env.BREVO_SENDER_EMAIL})` : 'NOT CONFIGURED (emails will be marked FAILED)'}\n`
-  );
+  verifyEmailTransport();
   // Run once on startup and then every hour
   setTimeout(processNoShows, 5000);
   setInterval(processNoShows, 60 * 60 * 1000);

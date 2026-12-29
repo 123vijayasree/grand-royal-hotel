@@ -581,6 +581,43 @@ router.post('/bookings/:id/cancel', async (req, res, next) => {
   }
 });
 
+router.post('/bookings/:id/resend-pin', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    const booking = await prisma.booking.findUnique({
+      where: { id },
+      include: { room: true, user: true, smartLock: true },
+    });
+    if (!booking) return res.status(404).json({ error: 'Booking not found.' });
+    if (!['CONFIRMED', 'CHECKED_IN'].includes(booking.status)) {
+      return res.status(400).json({ error: 'PIN can only be resent for Confirmed or Checked-In bookings.' });
+    }
+
+    const smartLock = await createOrRegenerateSmartLock({
+      booking,
+      room: booking.room,
+      user: booking.user,
+      isReset: true,
+      actor: req.user,
+      activateIfCheckedIn: true,
+    });
+
+    if (smartLock.pinDeliveryStatus !== 'SENT') {
+      return res.status(502).json({
+        error: `PIN email failed: ${smartLock.pinDeliveryNote || 'Check server logs.'}`,
+        smartLock,
+      });
+    }
+
+    res.json({
+      message: `New 6-digit PIN generated and emailed privately to ${booking.user.email}.`,
+      smartLock,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // ---- PAYMENTS ----
 router.get('/payments', async (_req, res, next) => {
   try {
