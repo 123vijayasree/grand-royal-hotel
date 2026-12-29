@@ -74,10 +74,15 @@ export async function sendSmartLockPinEmail({ user, booking, room, pin, isReset 
       <p style="font-size:13px;line-height:1.7;color:#5D6661;">
         <strong>Important Security Notice:</strong> Your PIN activates only after check-in verification by our Reception or Admin team, and expires automatically upon check-out. Three consecutive incorrect attempts will lock the door and alert our security desk.
       </p>
+      <div style="text-align:center;margin:22px 0 4px;">
+        <a href="${env.CLIENT_URL}/my-bookings" style="display:inline-block;background:#102820;color:#C5A46D;text-decoration:none;padding:12px 24px;font-size:12px;letter-spacing:2px;text-transform:uppercase;border:1px solid #C5A46D;">
+          View My Bookings
+        </a>
+      </div>
     `,
   });
 
-  const text = `Grand Royal — Booking ${booking.bookingCode}\nCustomer ID: ${user.customerId}\nRoom: ${room.roomNumber} (${room.name})\nCheck-In: ${checkIn}\nCheck-Out: ${checkOut}\nYour private Smart Lock PIN: ${pin}\nThis PIN activates only after check-in verification and expires at check-out.`;
+  const text = `Grand Royal — Booking ${booking.bookingCode}\nCustomer ID: ${user.customerId}\nRoom: ${room.roomNumber} (${room.name})\nCheck-In: ${checkIn}\nCheck-Out: ${checkOut}\nYour private Smart Lock PIN: ${pin}\nView reservation: ${env.CLIENT_URL}/my-bookings\nThis PIN activates only after check-in verification and expires at check-out.`;
 
   return sendMailSafe({
     to: user.email,
